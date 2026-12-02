@@ -346,174 +346,226 @@ export default function App() {
   const estimatedMargin = orderType === "limit" && priceNumber > 0 && qtyNumber > 0 && leverageNumber > 0
     ? (priceNumber * qtyNumber) / leverageNumber : null;
 
+  const openOrders = orders.filter((order) => order.status === "open" || order.status === "partially_filled");
+  const orderHistory = orders.filter((order) => order.status === "filled" || order.status === "cancelled");
+  const displayOrders = activityTab === "open" ? openOrders : orderHistory;
+  const selectBookPrice = (value: number) => {
+    setPrice(String(value));
+    setOrderType("limit");
+  };
+
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark"><Layers3 size={22} strokeWidth={2.4} /></div>
-          <span className="brand-name">perps<span className="brand-dot">.</span></span>
-          <span className="brand-divider" />
-          <span className="brand-suffix">LAB / V1</span>
-        </div>
-        <div className="topbar-right">
-          <span className="top-tag"><span className="tag-dot" /> PAPER TRADING</span>
-          <span className="top-tag muted">NO AUTO BOT</span>
-          {session ? (
-            <div className="top-user">
-              <span className="avatar">{session.username.charAt(0).toUpperCase()}</span>
-              <span className="top-username">{session.username}</span>
-              <button className="logout-btn" onClick={logout} title="Switch account"><LogOut size={16} /></button>
-            </div>
-          ) : <span className="visitor-label">Guest session</span>}
+        <div className="topbar-inner">
+          <div className="brand">
+            <div className="brand-symbol"><Layers3 size={19} strokeWidth={2.7} /></div>
+            <span className="brand-name">perps<span>.</span></span>
+            <span className="topbar-separator" />
+            <span className="topbar-section">Trading terminal</span>
+          </div>
+          <div className="topbar-actions">
+            <span className="environment-label"><span className="status-dot" /> Paper environment</span>
+            {session ? (
+              <div className="user-chip">
+                <span className="user-avatar">{session.username.charAt(0).toUpperCase()}</span>
+                <span className="user-name">{session.username}</span>
+                <button type="button" onClick={logout} className="logout-button" title="Sign out / switch account" aria-label="Sign out"><LogOut size={16} /></button>
+              </div>
+            ) : <span className="guest-label">Not signed in</span>}
+          </div>
         </div>
       </header>
 
-      <div className="page-layout">
-        <aside className="sidebar">
-          <div className="sidebar-label">WORKSPACE</div>
-          <div className="nav-item active"><Activity size={17} /> Trading terminal <span className="nav-indicator" /></div>
-          <div className="nav-item subtle"><ArrowRightLeft size={17} /> Matching engine</div>
-          <div className="sidebar-divider" />
-          <div className="sidebar-label">ENVIRONMENT</div>
-          <div className="system-stat"><span>Execution</span><strong>Manual</strong></div>
-          <div className="system-stat"><span>Matching</span><strong>In-memory</strong></div>
-          <div className="system-stat"><span>Transport</span><strong>Redis list</strong></div>
-          <div className="sidebar-bottom">
-            <div className="sidebar-info-icon"><ShieldCheck size={20} /></div>
-            <strong>Back to the basics.</strong>
-            <p>The original matching engine. No bots, no fake depth, just real orders from real test accounts.</p>
-            <span className="sidebar-version">BUILD / MAY 2026</span>
-          </div>
-        </aside>
-
-        <main className="main">
-          <div className="heading-row">
+      <main className="terminal">
+        <div className="market-top">
+          <div className="market-identity">
+            <div className="btc-icon">₿</div>
             <div>
-              <div className="eyebrow">TRADING TERMINAL <span>/</span> SPOTLIGHT</div>
-              <div className="market-title">
-                <span className="coin-mark">₿</span>
-                <div><h1>BTC <span>/ USDC</span></h1><p>Manual perpetuals matching sandbox</p></div>
-              </div>
-            </div>
-            <div className={`connection-pill ${depthError ? "offline" : depth ? "online" : "loading"}`}>
-              <span className="connection-dot" />
-              {depthError ? "API UNREACHABLE" : depth ? "ENGINE RESPONDING" : "CONNECTING"}
-              <button className="refresh-button" onClick={() => void loadDepth()} aria-label="Refresh order book"><RefreshCw size={15} /></button>
+              <div className="market-eyebrow">PERPETUALS / MANUAL MATCHING</div>
+              <h1>BTC <span>/ USDC</span></h1>
+              <p>One market. Real orders. No automated trading bots.</p>
             </div>
           </div>
-
-          {notice && (
-            <div className={`notice notice-${notice.kind}`} role="status">
-              {notice.kind === "success" ? <CheckCircle2 size={17} /> : <CircleHelp size={17} />}
-              <span>{notice.text}</span>
-              <button onClick={() => setNotice(null)} aria-label="Dismiss notification"><X size={16} /></button>
+          <div className="market-actions">
+            <div className={"health-indicator " + (depthError ? "unavailable" : depth ? "connected" : "connecting")}>
+              <span className="health-dot" />
+              {depthError ? "Engine unavailable" : depth ? "Order book connected" : "Connecting to engine"}
             </div>
-          )}
+            <button type="button" className="refresh-button" onClick={() => { void loadDepth(); void loadAccount(); void loadOrders(); }} aria-label="Refresh market and account" title="Refresh"><RefreshCw size={17} /></button>
+          </div>
+        </div>
 
-          <section className="metrics">
-            <div className="metric"><span>BEST BID</span><strong className="green-text">{bestBid === undefined ? "—" : usd(bestBid)}</strong><small>USDC</small></div>
-            <div className="metric"><span>BEST ASK</span><strong className="red-text">{bestAsk === undefined ? "—" : usd(bestAsk)}</strong><small>USDC</small></div>
-            <div className="metric"><span>SPREAD</span><strong>{spread === null ? "—" : usd(spread)}</strong><small>USDC</small></div>
-            <div className="metric"><span>YOUR AVAILABLE</span><strong>{account ? `$${usd(account.balance.available)}` : "—"}</strong><small>{session ? "PAPER USD" : "SIGN IN TO VIEW"}</small></div>
+        {notice && (
+          <div className={"notice " + notice.kind} role="status">
+            {notice.kind === "success" ? <CheckCircle2 size={17} /> : <CircleHelp size={17} />}
+            <span>{notice.text}</span>
+            <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={16} /></button>
+          </div>
+        )}
+
+        <div className="market-stats">
+          <div className="market-stat">
+            <span>Best bid <small>highest buyer</small></span>
+            <strong className="green-text">{bestBid === undefined ? "—" : usd(bestBid)} <em>USDC</em></strong>
+          </div>
+          <div className="market-stat">
+            <span>Best ask <small>lowest seller</small></span>
+            <strong className="red-text">{bestAsk === undefined ? "—" : usd(bestAsk)} <em>USDC</em></strong>
+          </div>
+          <div className="market-stat">
+            <span>Spread</span>
+            <strong>{spread === null ? "—" : usd(spread)} {spread === null ? "" : <em>USDC</em>}</strong>
+          </div>
+          <div className="market-stat">
+            <span><Wallet size={13} /> Available balance</span>
+            <strong>{account ? "$" + usd(account.balance.available) : "—"} <em>{account ? "USD" : ""}</em></strong>
+          </div>
+        </div>
+
+        <div className="trading-grid">
+          <section className="surface book-panel">
+            <div className="surface-header">
+              <div><h2>Order book</h2><p>Orders submitted to your matching engine</p></div>
+              <span className="header-tag"><Activity size={13} /> Refreshes every 3s</span>
+            </div>
+            <div className="book-column-labels">
+              <span>Price (USDC)</span><span>Amount (BTC)</span><span>Total (USDC)</span>
+            </div>
+            <div className="book-section-title"><span className="sell-indicator" /> Asks · Sell orders</div>
+            <BookRows levels={asks} side="ask" maxQty={maxQty} onSelectPrice={selectBookPrice} />
+            <div className="spread-divider">
+              <span>SPREAD</span>
+              <strong>{spread === null ? "No two-sided market" : usd(spread) + " USDC"}</strong>
+              <span>BTC / USDC</span>
+            </div>
+            <div className="book-section-title"><span className="buy-indicator" /> Bids · Buy orders</div>
+            <BookRows levels={bids} side="bid" maxQty={maxQty} onSelectPrice={selectBookPrice} />
+            <div className="book-footer">
+              <ShieldCheck size={15} />
+              <span>Only actual resting orders appear here. Select a price to prefill the order ticket.</span>
+            </div>
           </section>
 
-          <div className="workspace-grid">
-            <div className="main-column">
-              <section className="panel book-panel">
-                <div className="panel-heading">
-                  <div><h2>Order book</h2><p>Live manual liquidity · refreshed every 3s</p></div>
-                  <div className="heading-end"><span className="small-dot" /> {SYMBOL}</div>
+          <section className="surface ticket-panel">
+            <div className="surface-header">
+              <div><h2>{session ? "Place order" : "Start trading"}</h2><p>{session ? "Send a manual order directly to the engine" : "Sign in with a paper-trading account"}</p></div>
+              <span className="header-tag blue"><ArrowRightLeft size={13} /> Paper only</span>
+            </div>
+            {session ? (
+              <form className="order-form" onSubmit={handleOrder}>
+                <div className="side-selector" role="group" aria-label="Buy or sell">
+                  <button type="button" className={side === "long" ? "selected buy" : ""} onClick={() => setSide("long")}><ArrowDownLeft size={16} /> Buy / Long</button>
+                  <button type="button" className={side === "short" ? "selected sell" : ""} onClick={() => setSide("short")}><ArrowUpRight size={16} /> Sell / Short</button>
                 </div>
-                <div className="book-table-header"><span>PRICE (USDC)</span><span>SIZE (BTC)</span><span>TOTAL (USDC)</span></div>
-                <div className="book-section">
-                  <BookRows levels={asks} side="ask" maxQty={maxQty} />
+                <div className="form-row-label">Order type</div>
+                <div className="type-selector" role="group" aria-label="Order type">
+                  <button type="button" className={orderType === "limit" ? "active" : ""} onClick={() => setOrderType("limit")}>Limit</button>
+                  <button type="button" className={orderType === "market" ? "active" : ""} onClick={() => setOrderType("market")}>Market</button>
                 </div>
-                <div className="book-midline">
-                  <div><ArrowDownRight size={16} /><strong>{bestAsk === undefined ? "No asks" : usd(bestAsk)}</strong><span>lowest ask</span></div>
-                  <div className="midline-divider" />
-                  <div><ArrowUpRight size={16} /><strong>{bestBid === undefined ? "No bids" : usd(bestBid)}</strong><span>highest bid</span></div>
+                {orderType === "limit" ? (
+                  <label className="field-label">Limit price <span>USDC</span>
+                    <div className="input-shell"><input type="number" inputMode="decimal" step="any" min="0.00001" required value={price} onChange={(event) => setPrice(event.target.value)} /><strong>USDC</strong></div>
+                  </label>
+                ) : <div className="market-order-hint">Executes against available orders on the opposite side of this book.</div>}
+                <label className="field-label">Quantity <span>BTC</span>
+                  <div className="input-shell"><input type="number" inputMode="decimal" step="any" min="0.000001" required value={qty} onChange={(event) => setQty(event.target.value)} /><strong>BTC</strong></div>
+                </label>
+                <label className="field-label">Leverage <span>Demo configuration</span>
+                  <div className="input-shell"><select value={leverage} onChange={(event) => setLeverage(event.target.value)}>
+                    <option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option>
+                  </select><strong>LEV</strong></div>
+                </label>
+                <div className="order-summary">
+                  <div><span>Notional value</span><strong>{orderType === "limit" && qtyNumber > 0 && priceNumber > 0 ? "$" + usd(qtyNumber * priceNumber) : "At execution"}</strong></div>
+                  <div><span>Estimated margin</span><strong>{estimatedMargin === null ? "At execution" : "$" + usd(estimatedMargin)}</strong></div>
+                  <div><span>Available (paper USD)</span><strong>{account ? "$" + usd(account.balance.available) : "—"}</strong></div>
                 </div>
-                <div className="book-section"><BookRows levels={bids} side="bid" maxQty={maxQty} /></div>
-                <div className="book-footer"><Clock3 size={14} /> Real engine data · no simulated orders</div>
-              </section>
-
-              <section className="panel orders-panel">
-                <div className="panel-heading">
-                  <div><h2>Your orders</h2><p>Recent orders placed from this browser account</p></div>
-                  <button className="icon-action" onClick={() => void loadOrders()} disabled={!session} aria-label="Refresh orders"><RefreshCw size={16} /></button>
-                </div>
-                {orders.length ? (
-                  <div className="orders-scroll">
-                    <table className="orders-table">
-                      <thead><tr><th>ORDER</th><th>PRICE</th><th>FILLED</th><th>STATUS</th><th /></tr></thead>
-                      <tbody>{orders.map((order) => (
-                        <tr key={order.orderId}>
-                          <td><span className={`side-chip ${order.side}`}>{order.side === "long" ? "BUY" : "SELL"}</span><span className="order-type-cell">{order.type}</span></td>
-                          <td>{order.price === null ? "Market" : usd(order.price)}</td>
-                          <td>{number(order.filledQty)} / {number(order.qty)}</td>
-                          <td><span className={`status-chip ${order.status}`}>{order.status.replace("_", " ")}</span></td>
-                          <td>{order.type === "limit" && (order.status === "open" || order.status === "partially_filled") ? (
-                            <button className="cancel-btn" disabled={cancelling === order.orderId} onClick={() => void cancelOrder(order.orderId)}>
-                              {cancelling === order.orderId ? "..." : "Cancel"}
-                            </button>
-                          ) : null}</td>
-                        </tr>
-                      ))}</tbody>
-                    </table>
+                <button type="submit" className={"trade-button " + (side === "long" ? "buy" : "sell")} disabled={orderPending || depthError}>
+                  {orderPending ? "Submitting order..." : side === "long" ? "Place buy order" : "Place sell order"} <ArrowUpRight size={17} />
+                </button>
+                <div className="trade-caption"><ShieldCheck size={14} /> Paper trading. No actual funds or automated orders.</div>
+                {lastOrder && (
+                  <div className="order-result" role="status">
+                    <CheckCircle2 size={16} />
+                    <div><strong>Order {lastOrder.status.replace("_", " ")}</strong><span>{number(lastOrder.filledQty)} / {number(lastOrder.qty)} BTC filled</span></div>
                   </div>
-                ) : <div className="empty-orders"><ArrowRightLeft size={26} /><strong>{session ? "No orders yet" : "Sign in to see orders"}</strong><p>{session ? "Your manually placed orders will appear here." : "Only your own authenticated orders are shown."}</p></div>}
-              </section>
-            </div>
-
-            <div className="right-column">
-              <section className="panel trade-panel">
-                <div className="panel-heading">
-                  <div><h2>{session ? "Place order" : "Your trading account"}</h2><p>{session ? "Execute against the V1 matching engine" : "Sign in to place manual orders"}</p></div>
-                  <span className="panel-badge">{session ? "MANUAL" : "AUTH"}</span>
-                </div>
-                {session ? (
-                  <form onSubmit={handleOrder} className="trade-form">
-                    <div className="segmented"><button type="button" className={side === "long" ? "selected buy" : ""} onClick={() => setSide("long")}><ArrowDownLeft size={16} /> Buy / Long</button><button type="button" className={side === "short" ? "selected sell" : ""} onClick={() => setSide("short")}><ArrowUpRight size={16} /> Sell / Short</button></div>
-                    <div className="form-label">ORDER TYPE</div>
-                    <div className="type-switch"><button type="button" className={orderType === "limit" ? "active" : ""} onClick={() => setOrderType("limit")}>Limit</button><button type="button" className={orderType === "market" ? "active" : ""} onClick={() => setOrderType("market")}>Market</button></div>
-                    {orderType === "limit" && <label className="field-label">Limit price <span>USDC</span><div className="input-shell"><input type="number" min="0.00001" step="any" required value={price} onChange={(event) => setPrice(event.target.value)} /><strong>USDC</strong></div></label>}
-                    <label className="field-label">Quantity <span>BTC</span><div className="input-shell"><input type="number" min="0.000001" step="any" required value={qty} onChange={(event) => setQty(event.target.value)} /><strong>BTC</strong></div></label>
-                    <label className="field-label">Leverage <span>Paper margin</span><div className="input-shell"><select value={leverage} onChange={(event) => setLeverage(event.target.value)}><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select><strong>LEV</strong></div></label>
-                    <div className="order-estimate"><div><span>Estimated margin</span><strong>{estimatedMargin === null ? "At execution" : `$${usd(estimatedMargin)}`}</strong></div><div><span>Order source</span><strong>Manual only</strong></div></div>
-                    <button className={`submit-trade ${side}`} type="submit" disabled={orderPending || depthError}>{orderPending ? "Submitting..." : side === "long" ? "Place buy order" : "Place sell order"} <ArrowUpRight size={17} /></button>
-                    <p className="trade-disclaimer"><ShieldCheck size={14} /> Paper trading only. Market orders need existing opposite-side liquidity.</p>
-                    {lastOrder && <div className="last-result"><span>LAST ORDER RESULT</span><strong>{lastOrder.status.replace("_", " ")} · {number(lastOrder.filledQty)} / {number(lastOrder.qty)} BTC</strong><code>{lastOrder.orderId.slice(0, 18)}…</code></div>}
-                  </form>
-                ) : (
-                  <form className="auth-form" onSubmit={handleAuth}>
-                    <div className="auth-switch"><button type="button" className={authMode === "signin" ? "active" : ""} onClick={() => setAuthMode("signin")}>Sign in</button><button type="button" className={authMode === "signup" ? "active" : ""} onClick={() => setAuthMode("signup")}>Create account</button></div>
-                    <label className="field-label">Username<div className="input-shell"><input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="e.g. trader_alice" required /></div></label>
-                    <label className="field-label">Password<div className="input-shell"><input autoComplete={authMode === "signup" ? "new-password" : "current-password"} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter password" required /></div></label>
-                    <button className="submit-trade long" disabled={authPending} type="submit">{authPending ? "Connecting..." : authMode === "signin" ? "Sign in to trade" : "Create paper account"} <ArrowUpRight size={17} /></button>
-                    <p className="trade-disclaimer"><ShieldCheck size={14} /> Accounts are stored by the V1 API. Use test credentials only.</p>
-                  </form>
                 )}
-              </section>
+              </form>
+            ) : (
+              <form className="auth-form" onSubmit={handleAuth}>
+                <div className="type-selector auth-selector">
+                  <button type="button" className={authMode === "signin" ? "active" : ""} onClick={() => setAuthMode("signin")}>Sign in</button>
+                  <button type="button" className={authMode === "signup" ? "active" : ""} onClick={() => setAuthMode("signup")}>Create account</button>
+                </div>
+                <label className="field-label">Username
+                  <div className="input-shell"><input value={username} autoComplete="username" onChange={(event) => setUsername(event.target.value)} placeholder="Enter username" required /></div>
+                </label>
+                <label className="field-label">Password
+                  <div className="input-shell"><input value={password} type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} onChange={(event) => setPassword(event.target.value)} placeholder="Enter password" required /></div>
+                </label>
+                <button className="trade-button buy" type="submit" disabled={authPending}>
+                  {authPending ? "Connecting..." : authMode === "signin" ? "Sign in to trade" : "Create paper account"} <ArrowUpRight size={17} />
+                </button>
+                <div className="trade-caption"><ShieldCheck size={14} /> Use test credentials only. This is a demo exchange.</div>
+              </form>
+            )}
+          </section>
+        </div>
 
-              <section className="panel balance-panel">
-                <div className="panel-heading"><div><h2>Account overview</h2><p>In-memory paper portfolio</p></div><Wallet size={19} className="muted-icon" /></div>
-                <div className="balance-summary"><div><span>AVAILABLE</span><strong>{account ? `$${usd(account.balance.available)}` : "—"}</strong></div><div><span>LOCKED</span><strong>{account ? `$${usd(account.balance.locked)}` : "—"}</strong></div></div>
-                <div className="position-header">POSITIONS <span>{account?.positions.length ?? 0} OPEN</span></div>
-                {account?.positions.length ? account.positions.map((position, index) => <div className="position-line" key={`${position.orderId}-${index}`}><div><strong>{position.symbol}</strong><span className={position.side === "long" ? "green-text" : "red-text"}>{position.side.toUpperCase()} · {position.leverage}×</span></div><div className="position-values"><strong>{number(position.qty)} BTC</strong><small>Entry {usd(position.averagePrice)}</small></div></div>) : <div className="no-positions">No open positions</div>}
-              </section>
-
-              <section className="guide-panel">
-                <div className="guide-title"><Zap size={17} /><strong>Try a real match</strong></div>
-                <p>There is no liquidity bot in this version. Create the two sides yourself:</p>
-                <ol><li>Sign up as <strong>Alice</strong>. Place a <strong>Sell / Short</strong> limit order at 90,000 USDC for 0.01 BTC.</li><li>Sign out, then sign up as <strong>Bob</strong>. Place a <strong>Buy / Long</strong> limit order at 90,000 USDC for 0.01 BTC.</li><li>Watch the order book update and check the filled quantity on both accounts.</li></ol>
-                <div className="guide-footer"><CircleHelp size={15} /> Engine state resets if the server restarts.</div>
-              </section>
-            </div>
+        <section className="surface activity-panel">
+          <div className="activity-top">
+            <div><h2>Your activity</h2><p>Positions and orders for your signed-in demo account</p></div>
+            <button type="button" className="activity-refresh" onClick={() => { void loadOrders(); void loadAccount(); }} disabled={!session}><RefreshCw size={15} /> Refresh</button>
           </div>
+          <div className="activity-tabs" role="tablist" aria-label="Account activity">
+            <button type="button" role="tab" aria-selected={activityTab === "open"} className={activityTab === "open" ? "active" : ""} onClick={() => setActivityTab("open")}>Open orders <span>{openOrders.length}</span></button>
+            <button type="button" role="tab" aria-selected={activityTab === "history"} className={activityTab === "history" ? "active" : ""} onClick={() => setActivityTab("history")}>Recent history <span>{orderHistory.length}</span></button>
+            <button type="button" role="tab" aria-selected={activityTab === "positions"} className={activityTab === "positions" ? "active" : ""} onClick={() => setActivityTab("positions")}>Positions <span>{account?.positions.length ?? 0}</span></button>
+          </div>
+          {activityTab === "positions" ? (
+            account?.positions.length ? (
+              <div className="table-wrap"><table className="activity-table">
+                <thead><tr><th>MARKET</th><th>SIDE</th><th>SIZE (BTC)</th><th>ENTRY PRICE</th><th>LEVERAGE</th><th>MARGIN</th></tr></thead>
+                <tbody>{account.positions.map((position, index) => (
+                  <tr key={position.orderId + "-" + index}>
+                    <td className="cell-bold">{position.symbol}</td>
+                    <td><span className={"side-tag " + position.side}>{position.side === "long" ? "Long" : "Short"}</span></td>
+                    <td>{number(position.qty)}</td><td>{usd(position.averagePrice)}</td><td>{position.leverage}×</td><td>{"$" + usd(position.margin)}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            ) : <div className="activity-empty"><Wallet size={22} /><strong>No open positions</strong><p>Matched orders create paper positions.</p></div>
+          ) : displayOrders.length ? (
+            <div className="table-wrap"><table className="activity-table">
+              <thead><tr><th>MARKET / SIDE</th><th>TYPE</th><th>LIMIT / EXEC. PRICE</th><th>FILLED</th><th>STATUS</th><th /></tr></thead>
+              <tbody>{displayOrders.map((order) => (
+                <tr key={order.orderId}>
+                  <td><div className="cell-bold">{order.symbol}</div><span className={"side-tag " + order.side}>{order.side === "long" ? "Buy / Long" : "Sell / Short"}</span></td>
+                  <td className="cell-capitalize">{order.type}</td>
+                  <td>{order.price === null ? "Market" : usd(order.price)}</td>
+                  <td>{number(order.filledQty)} / {number(order.qty)}</td>
+                  <td><span className={"order-status " + order.status}>{order.status.replace("_", " ")}</span></td>
+                  <td className="cell-actions">{order.type === "limit" && (order.status === "open" || order.status === "partially_filled") ? (
+                    <button type="button" disabled={cancelling === order.orderId} onClick={() => void cancelOrder(order.orderId)} className="cancel-order">{cancelling === order.orderId ? "Cancelling..." : "Cancel"}</button>
+                  ) : "—"}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          ) : <div className="activity-empty"><ArrowRightLeft size={22} /><strong>{session ? activityTab === "open" ? "No open orders" : "No completed orders yet" : "Sign in to see your orders"}</strong><p>{session ? "Orders placed from this browser appear here." : "Use a demo account to manage orders."}</p></div>}
+          <div className="activity-footer"><Clock3 size={14} /> The UI remembers your 15 most recent order IDs from this browser. Trading state resets if the engine restarts.</div>
+        </section>
 
-          <footer className="page-footer"><span><Zap size={14} /> PERPS LAB · ORIGINAL V1 MATCHING ENGINE</span><span>No market maker · No auto bot · Not for real funds</span></footer>
-        </main>
-      </div>
+        <details className="demo-guide">
+          <summary><CircleHelp size={16} /> How do I test a trade without a bot?</summary>
+          <div>Sign in as Alice and place a <strong>Sell / Short</strong> limit order at <strong>90,000 USDC</strong> for <strong>0.01 BTC</strong>. Sign out, create a Bob account, and place a <strong>Buy / Long</strong> limit order at the same price and quantity. The two orders will match if both are accepted by the engine.</div>
+        </details>
+
+        <footer className="terminal-footer">
+          <span>PERPS LAB · Manual matching V1</span>
+          <span>No price chart · No automatic orders · Paper trading only</span>
+        </footer>
+      </main>
     </div>
   );
 }
