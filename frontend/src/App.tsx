@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity,
   ArrowDownLeft,
-  ArrowDownRight,
   ArrowRightLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
   ShieldCheck,
   Wallet,
   X,
-  Zap,
 } from "lucide-react";
 
 type Side = "long" | "short";
@@ -145,10 +143,12 @@ function BookRows({
   levels,
   side,
   maxQty,
+  onSelectPrice,
 }: {
   levels: Level[];
   side: "bid" | "ask";
   maxQty: number;
+  onSelectPrice: (price: number) => void;
 }) {
   if (!levels.length) {
     return <div className="book-empty">No {side === "ask" ? "sell" : "buy"} liquidity yet</div>;
@@ -156,12 +156,12 @@ function BookRows({
   return (
     <div className="book-rows">
       {levels.map((level, index) => (
-        <div className={`book-row ${side}`} key={`${level.price}-${index}`}>
+        <button type="button" className={`book-row ${side}`} key={`${level.price}-${index}`} onClick={() => onSelectPrice(level.price)} aria-label={`Select price ${level.price}`} title="Use this price for a limit order">
           <span className="depth-bar" style={{ width: `${Math.min(100, (level.qty / maxQty) * 100)}%` }} />
           <span className="book-price">{usd(level.price)}</span>
           <span className="book-qty">{number(level.qty)}</span>
           <span className="book-total">{usd(level.price * level.qty)}</span>
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -186,6 +186,7 @@ export default function App() {
   const [orderPending, setOrderPending] = useState(false);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [activityTab, setActivityTab] = useState<"open" | "history" | "positions">("open");
 
   const loadDepth = useCallback(async () => {
     try {
