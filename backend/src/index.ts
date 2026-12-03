@@ -12,7 +12,12 @@ void listenForEngineResponse().catch((error) => {
 
 const app = express()
 
-app.use(cors())
+const allowedOrigins = (process.env.CORS_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+
+app.use(cors({ origin: allowedOrigins.length > 0 ? allowedOrigins : true }))
 app.use(express.json())
 app.get("/health", (_req, res) => res.json({ ok: true, service: "perps-v1-api" }))
 app.use(appRouter)

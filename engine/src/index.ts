@@ -8,6 +8,7 @@ export type EngineCommandType =
   | "get_user_balance"
   | "get_order"
   | "get_orders"
+  | "get_open_orders"
   | "cancel_order";
 
 export interface OrderRequest {
@@ -44,47 +45,65 @@ const responseClient = createClient({ url: process.env.REDIS_URL }).on("error", 
 const engine = await PersistentEngine.open(process.env.DATABASE_URL ?? "");
 await Promise.all([brokerClient.connect(), responseClient.connect()]);
 
-const engineQueue = process.env.ENGINE_QUEUE ?? "backend-engine-queue";
+const engineStream = process.env.REDIS_STREAM_ENGINE_COMMANDS ?? "perps:engine:commands";
+const markPriceStream = process.env.REDIS_STREAM_MARK_PRICE ?? "perps:market:mark-price";
+const lastIds = new Map<string, string>([[engineStream, "$"], [markPriceStream, "$"]]);
 
 async function sendResponse(responseQueue: string, response: EngineResponse): Promise<void> {
-  await responseClient.lPush(responseQueue, JSON.stringify(response));
+  await responseClient.xAdd(responseQueue, "*", { data: JSON.stringify(response) });
 }
 
-console.log(`Engine listening on Redis queue: ${engineQueue}`);
+console.log(`Engine connecting to Redis streams: ${engineStream}, ${markPriceStream}`);
 
+type RedisXReadResponse = Array<{
+  name: string;
+  messages: Array<{ id: string; message: Record<string, string> }>;
+}>;
+
+let loggedReady = false;
 for (;;) {
-  const item = await brokerClient.brPop(engineQueue, 0);
-  if (!item) continue;
-
-  let message: BrokerMessage;
-
-  try {
-    message = JSON.parse(item.element) as BrokerMessage;
-  } catch {
-    console.error("Skipping invalid broker message");
-    continue;
+  const read = brokerClient.xRead(
+    [
+      { key: engineStream, id: lastIds.get(engineStream) ?? "$" },
+      { key: markPriceStream, id: lastIds.get(markPriceStream) ?? "$" },
+    ],
+    { COUNT: 1, BLOCK: 2000 },
+  );
+  if (!loggedReady) {
+    console.log("Engine ready on Redis streams");
+    loggedReady = true;
   }
+  const streams = await read as unknown as RedisXReadResponse | null;
+  if (!streams) continue;
 
-  if (message.type === "mark_price") {
-    // V1 manual matching intentionally does not execute automatic liquidation.
-    // The historical liquidation module imports deleted helpers and has not
-    // been validated. Ignore market-price events in this paper-trading demo.
-    continue;
-  }
+  for (const stream of streams) {
+    for (const entry of stream.messages) {
+      lastIds.set(stream.name, entry.id);
+      if (!entry.message.data) continue;
 
-  try {
-    const data = await engine.execute(message);
+      let message: BrokerMessage;
+      try {
+        message = JSON.parse(entry.message.data) as BrokerMessage;
+      } catch {
+        console.error("Skipping invalid broker message");
+        continue;
+      }
 
-    await sendResponse(message.responseQueue, {
-      correlationId: message.correlationId,
-      ok: true,
-      data,
-    });
-  } catch (error) {
-    await sendResponse(message.responseQueue, {
-      correlationId: message.correlationId,
-      ok: false,
-      error: error instanceof Error ? error.message : "engine_error",
-    });
+      if (message.type === "mark_price") {
+        // V1 manual matching intentionally ignores market prices and liquidation.
+        continue;
+      }
+
+      try {
+        const data = await engine.execute(message);
+        await sendResponse(message.responseQueue, { correlationId: message.correlationId, ok: true, data });
+      } catch (error) {
+        await sendResponse(message.responseQueue, {
+          correlationId: message.correlationId,
+          ok: false,
+          error: error instanceof Error ? error.message : "engine_error",
+        });
+      }
+    }
   }
 }

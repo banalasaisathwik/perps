@@ -5,8 +5,8 @@ import { resolveEngineResponse, waitForEngineResponse } from "../store/pendingRe
 const publisher = createClient({ url: process.env.REDIS_URL }).on("error", () => console.log("publisher redis error"))
 const subscriber = createClient({ url: process.env.REDIS_URL }).on("error", () => console.log("subscriber redis error"))
 
-const enginequeue = process.env.ENGINE_QUEUE ?? "backend-engine-queue"
-const backendQueue = process.env.BACKEND_QUEUE_ID ?? "backend1"
+const engineStream = process.env.REDIS_STREAM_ENGINE_COMMANDS ?? "perps:engine:commands"
+const responseStream = process.env.REDIS_STREAM_ENGINE_RESPONSES ?? "perps:engine:responses"
 
 export async function connectRedis() {
   await Promise.all([publisher.connect(), subscriber.connect()])
@@ -16,32 +16,40 @@ export async function sendToEngine(type: EngineCommandType, payload: Record<stri
 ): Promise<EngineResponse> {
 
   const correlationId = crypto.randomUUID()
-  const responsePromise = waitForEngineResponse(correlationId, 15000);
+  const responsePromise = waitForEngineResponse(correlationId, Number(process.env.ENGINE_TIMEOUT_MS ?? 30000));
   // Avoid detached rejection if the LPUSH itself fails or takes too long.
   void responsePromise.catch(() => undefined);
 
   const message: EngineRequest = {
     correlationId,
-    responseQueue: backendQueue,
+    responseQueue: responseStream,
     type,
     payload,
   }
 
-  await publisher.lPush(enginequeue, JSON.stringify(message))
+  await publisher.xAdd(engineStream, "*", { data: JSON.stringify(message) })
   return responsePromise
 }
 
 
 export async function listenForEngineResponse() {
+  let lastId = "$"
   for (;;) {
-    const payload = await subscriber.brPop(backendQueue, 0)
-    if (!payload) continue;
+    const streams = await subscriber.xRead([{ key: responseStream, id: lastId }], { COUNT: 10, BLOCK: 2000 }) as unknown as Array<{
+      name: string;
+      messages: Array<{ id: string; message: Record<string, string> }>;
+    }> | null
+    if (!streams) continue
 
-    try {
-      const parsedResponse = JSON.parse(payload.element) as EngineResponse;
-      resolveEngineResponse(parsedResponse);
-    } catch (error) {
-      console.error("Invalid engine response", error);
+    for (const stream of streams) {
+      for (const entry of stream.messages) {
+        lastId = entry.id
+        try {
+          if (entry.message.data) resolveEngineResponse(JSON.parse(entry.message.data) as EngineResponse)
+        } catch (error) {
+          console.error("Invalid engine response", error)
+        }
+      }
     }
   }
 }

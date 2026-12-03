@@ -1,0 +1,11 @@
+{
+  "name": "perps-monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run scripts/start-production.ts"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

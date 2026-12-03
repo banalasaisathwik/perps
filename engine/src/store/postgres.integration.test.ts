@@ -22,9 +22,11 @@ describe.skipIf(!database)("PostgreSQL restart integration: real engine process 
   let worker: ReturnType<typeof Bun.spawn> | undefined;
   let backend: ReturnType<typeof Bun.spawn> | undefined;
   let workerLog: Promise<string> | undefined;
+  let workerReady: Promise<void> | undefined;
+  let workerOutput = "";
   const engineDir = resolve(import.meta.dir, "../..");
   const backendDir = resolve(engineDir, "../backend");
-  const env = () => ({ ...process.env, DATABASE_URL: connectionString, REDIS_URL: redisUrl!, ENGINE_QUEUE: queue, BACKEND_QUEUE_ID: `${queue}:backend`, JWT_SECRET: "local-restart-test-only-secret", PORT: "31973" });
+  const env = () => ({ ...process.env, DATABASE_URL: connectionString, REDIS_URL: redisUrl!, REDIS_STREAM_ENGINE_COMMANDS: queue, REDIS_STREAM_ENGINE_RESPONSES: `${queue}:responses`, REDIS_STREAM_MARK_PRICE: `${queue}:mark-price`, JWT_SECRET: "local-restart-test-only-secret", PORT: "31973" });
 
   beforeEach(async () => {
     schema = `perps_restart_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -61,13 +63,16 @@ describe.skipIf(!database)("PostgreSQL restart integration: real engine process 
   }, 30000);
   async function rpc(type: EngineCommandType, payload: Record<string, unknown>): Promise<any> {
     const correlationId = crypto.randomUUID(), responseQueue = `${queue}:${correlationId}`;
-    await redis.lPush(queue, JSON.stringify({ correlationId, responseQueue, type, payload }));
-    const item = await redis.brPop(responseQueue, 8);
-    if (!item) {
+    await redis.xAdd(queue, "*", { data: JSON.stringify({ correlationId, responseQueue, type, payload }) });
+    const responseStream = await redis.xRead([{ key: responseQueue, id: "0" }], { BLOCK: 8000 }) as Array<{
+      messages: Array<{ message: Record<string, string> }>;
+    }> | null;
+    const raw = responseStream?.[0]?.messages[0]?.message.data;
+    if (!raw) {
       await stop();
       throw new Error(`No engine response: ${await workerLog}`);
     }
-    const response = JSON.parse(item.element) as EngineResponse;
+    const response = JSON.parse(raw) as EngineResponse;
     expect(response.correlationId).toBe(correlationId);
     if (!response.ok) throw new Error(response.error);
     return response.data;
@@ -79,8 +84,30 @@ describe.skipIf(!database)("PostgreSQL restart integration: real engine process 
     expect((error as Error).message).toContain(message);
   }
   async function start() {
+    workerOutput = "";
     worker = Bun.spawn([process.execPath, "src/index.ts"], { cwd: engineDir, env: env(), stdout: "pipe", stderr: "pipe" });
-    workerLog = Promise.all([new Response(worker.stdout as ReadableStream).text(), new Response(worker.stderr as ReadableStream).text()]).then(parts => parts.join("\n"));
+    let markReady!: () => void;
+    workerReady = new Promise(resolve => { markReady = resolve; });
+    const capture = async (stream: ReadableStream<Uint8Array>) => {
+      const reader = stream.getReader();
+      const decoder = new TextDecoder();
+      let output = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return output;
+        const chunk = decoder.decode(value, { stream: true });
+        output += chunk;
+        workerOutput += chunk;
+        if (workerOutput.includes("Engine ready on Redis streams")) markReady();
+      }
+    };
+    workerLog = Promise.all([capture(worker.stdout as ReadableStream<Uint8Array>), capture(worker.stderr as ReadableStream<Uint8Array>)]).then(parts => parts.join("\n"));
+    await Promise.race([
+      workerReady,
+      worker.exited.then(code => { throw new Error(`Engine exited before ready (${code}): ${workerOutput}`); }),
+      Bun.sleep(6000).then(() => { throw new Error(`Engine did not become ready: ${workerOutput}`); }),
+    ]);
+    await Bun.sleep(100);
     await rpc("get_depth", { symbol: "BTCUSDC" });
   }
   const place = (userId: string, side: "long" | "short", qty: number, price: number | null = 90000.25): Promise<OrderRecord> => rpc("create_order", { userId, symbol: "BTCUSDC", side, type: price === null ? "market" : "limit", price, qty, leverage: 5 });

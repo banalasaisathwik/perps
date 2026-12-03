@@ -6,7 +6,7 @@ import { getOrder } from "../handler/getOrder";
 import { getDepth } from "../handler/getDepth";
 import { getUserBalances } from "../handler/getUserBalances";
 import { getBalance } from "../utils/getBalance";
-import { createOrderPayload, getUserBalancesPayload } from "../zodValidations/validations";
+import { createOrderPayload, getOpenOrdersPayload, getUserBalancesPayload } from "../zodValidations/validations";
 import { sub } from "../utils/decimal";
 import type { OrderRequest } from "../index";
 
@@ -114,6 +114,19 @@ export class PersistentEngine {
           // History comes from PostgreSQL, including after clearing browser storage.
           const rows = await this.client.query('SELECT * FROM "Order" WHERE "userId" = $1 ORDER BY "sequence" DESC', [userId]);
           const fills = await this.client.query('SELECT f.* FROM "Fill" f WHERE f."buyOrderId" IN (SELECT "id" FROM "Order" WHERE "userId"=$1) OR f."sellOrderId" IN (SELECT "id" FROM "Order" WHERE "userId"=$1) ORDER BY f."sequence"', [userId]);
+          data = rows.rows.map(row => orderFromRow(row, fills.rows.map(fillFromRow)));
+          break;
+        }
+        case "get_open_orders": {
+          const { userId, symbol } = getOpenOrdersPayload.parse(message.payload);
+          const rows = await this.client.query(
+            'SELECT * FROM "Order" WHERE "userId"=$1 AND "status" IN (\'OPEN\', \'PARTIALLY_FILLED\') AND ($2::text IS NULL OR "symbol"=$2) ORDER BY "sequence" DESC',
+            [userId, symbol ?? null],
+          );
+          const fills = await this.client.query(
+            'SELECT f.* FROM "Fill" f WHERE f."buyOrderId" IN (SELECT "id" FROM "Order" WHERE "userId"=$1) OR f."sellOrderId" IN (SELECT "id" FROM "Order" WHERE "userId"=$1) ORDER BY f."sequence"',
+            [userId],
+          );
           data = rows.rows.map(row => orderFromRow(row, fills.rows.map(fillFromRow)));
           break;
         }

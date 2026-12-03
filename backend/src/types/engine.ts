@@ -4,6 +4,7 @@ export type EngineCommandType =
   | "get_user_balance"
   | "get_order"
   | "get_orders"
+  | "get_open_orders"
   | "cancel_order";
 
 export interface EngineRequest {
