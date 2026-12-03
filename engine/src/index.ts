@@ -1,16 +1,13 @@
 import "dotenv/config";
 import { createClient } from "redis";
-import { createOrder } from "./handler/createOrder";
-import { getUserBalances } from "./handler/getUserBalances";
-import { getDepth } from "./handler/getDepth";
-import { getOrder } from "./handler/getOrder";
-import { cancelOrder } from "./handler/cancelOrder";
+import { PersistentEngine } from "./store/postgres";
 
 export type EngineCommandType =
   | "create_order"
   | "get_depth"
   | "get_user_balance"
   | "get_order"
+  | "get_orders"
   | "cancel_order";
 
 export interface OrderRequest {
@@ -43,31 +40,14 @@ const responseClient = createClient({ url: process.env.REDIS_URL }).on("error", 
   console.error("Redis response client error", error);
 });
 
+// Restore durable state before accepting commands; reject a second DB writer.
+const engine = await PersistentEngine.open(process.env.DATABASE_URL ?? "");
 await Promise.all([brokerClient.connect(), responseClient.connect()]);
 
 const engineQueue = process.env.ENGINE_QUEUE ?? "backend-engine-queue";
 
 async function sendResponse(responseQueue: string, response: EngineResponse): Promise<void> {
   await responseClient.lPush(responseQueue, JSON.stringify(response));
-}
-
-function handleEngineRequest(message: OrderRequest): unknown {
-
-switch (message.type) {
-  case  "create_order":
-    return(createOrder(message))
-  case "get_user_balance":
-    return getUserBalances(message)
-  case "get_depth":
-    return getDepth(message)
-  case "get_order":
-    return getOrder(message)
-  case "cancel_order":
-    return cancelOrder(message)
-  default:
-    throw new Error("unknown engine command");
-}
-
 }
 
 console.log(`Engine listening on Redis queue: ${engineQueue}`);
@@ -93,7 +73,7 @@ for (;;) {
   }
 
   try {
-    const data = handleEngineRequest(message);
+    const data = await engine.execute(message);
 
     await sendResponse(message.responseQueue, {
       correlationId: message.correlationId,

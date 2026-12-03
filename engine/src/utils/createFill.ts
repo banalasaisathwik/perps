@@ -7,6 +7,7 @@ import {
 } from "../store/memory";
 
 import { processUserTrade } from "./processUserTrade";
+import { add } from "./decimal";
 
 export function createFill(
   incomingOrder: OrderRecord,
@@ -43,8 +44,8 @@ export function createFill(
   buyOrder.fills.push(fill)
   sellOrder.fills.push(fill)
 
-  buyOrder.filledQty += qty
-  sellOrder.filledQty += qty
+  buyOrder.filledQty = add(buyOrder.filledQty, qty)
+  sellOrder.filledQty = add(sellOrder.filledQty, qty)
 
   buyOrder.status = buyOrder.filledQty === buyOrder.qty ? "filled" : "partially_filled"
   sellOrder.status = sellOrder.filledQty === sellOrder.qty ? "filled" : "partially_filled"

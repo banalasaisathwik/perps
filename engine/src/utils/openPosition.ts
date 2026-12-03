@@ -1,5 +1,6 @@
 import { POSITIONS, type OrderRecord, type Postion } from "../store/memory";
 import { caluculateLiquidation } from "./caluculateLiquidation";
+import { add, mul, div } from "./decimal";
 
 export function openPosition(
   order: OrderRecord,
@@ -34,14 +35,14 @@ export function openPosition(
     return;
   }
 
-  const totalQty = existingPosition.qty + qtyToOpen;
+  const totalQty = add(existingPosition.qty, qtyToOpen);
 
   existingPosition.averagePrice =
-    (existingPosition.averagePrice * existingPosition.qty + entryPrice * qtyToOpen) / totalQty;
+    div(add(mul(existingPosition.averagePrice, existingPosition.qty), mul(entryPrice, qtyToOpen)), totalQty);
 
-  existingPosition.qty += qtyToOpen;
+  existingPosition.qty = totalQty;
 
-  existingPosition.margin += marginLocked;
+  existingPosition.margin = add(existingPosition.margin, marginLocked);
 
   existingPosition.liquidationPrice = caluculateLiquidation(existingPosition);
 }

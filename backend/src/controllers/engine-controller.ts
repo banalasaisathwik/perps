@@ -60,6 +60,13 @@ export async function getOrder(req: Request, res: Response) {
   }
 }
 
+export async function getOrders(req: Request, res: Response) {
+  if (!req.userId) throw new Error("Missing authenticated user");
+  const response = await sendToEngine("get_orders", { userId: req.userId });
+  if (!response.ok) throw new Error(response.error);
+  res.send(response.data);
+}
+
 export async function getDepth(req: Request, res: Response) {
   const validatePayload = getDepthSchema.safeParse(req.params);
 

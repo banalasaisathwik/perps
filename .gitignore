@@ -1,0 +1,17 @@
+# Dependencies and generated output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Local environment files and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+/.env.local
+
+# Local deployment metadata and verification captures
+.vercel/
+frontend/layout-verification/
+scripts/.predeploy-state.json

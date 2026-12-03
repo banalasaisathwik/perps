@@ -1,4 +1,5 @@
 import { getBalance } from "./getBalance";
+import { add, sub } from "./decimal";
 
 export function lockMargin(
   userId: string,
@@ -10,6 +11,6 @@ export function lockMargin(
     throw new Error("insufficient balance");
   }
 
-  balance.available -= margin;
-  balance.locked += margin;
+  balance.available = sub(balance.available, margin);
+  balance.locked = add(balance.locked, margin);
 }

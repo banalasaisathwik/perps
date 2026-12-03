@@ -1,10 +1,11 @@
 import type { OrderRequest } from "..";
 import { ORDERBOOKS, type DepthLevel, type DepthResponse } from "../store/memory";
 import { getDepthPayload } from "../zodValidations/validations";
+import { add } from "../utils/decimal";
 
 function buildDepthLevel(orders : {price:number,remainQty:number}[]) : DepthLevel{
     return orders.reduce((level,order) => {
-        level.qty += order.remainQty
+        level.qty = add(level.qty, order.remainQty)
         return level
     },{price:orders[0]?.price ?? 0,qty:0})
 }

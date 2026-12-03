@@ -1,4 +1,5 @@
 import { ORDERBOOKS, type OrderRecord, type RestingOrder } from "../store/memory";
+import { sub } from "./decimal";
 
 type pushTo = "bids" | "asks"
 
@@ -13,7 +14,7 @@ export function pushToOrderBook(order: OrderRecord,pushTo : pushTo){
     }
     const symOrderbook = ORDERBOOKS.get(symbol)
     const fulfilled = Math.min(order.qty,order.filledQty)
-    const remainingQty = order.qty - fulfilled
+    const remainingQty = sub(order.qty, fulfilled)
     if(remainingQty === 0){
         order.status = "filled"
         return

@@ -4,6 +4,7 @@ import { getBalance } from "./getBalance";
 import { lockMargin } from "./lockMargin";
 import { closeShortPosition } from "./closeShortPostion";
 import { closeLongPosition } from "./closeLongPosition";
+import { sub, mul, div } from "./decimal";
 
 export function processUserTrade(
   order: OrderRecord,
@@ -19,11 +20,13 @@ export function processUserTrade(
     closedQty = closeLongPosition(order,fillPrice,qty)
   }
 
-  const toOpenQty = qty - closedQty
+  const toOpenQty = sub(qty, closedQty)
+
+  if (toOpenQty === 0) return;
 
   const avaBalance = getBalance(order.userId).available
 
-  const marginNeeded = (toOpenQty * fillPrice)/order.leverage
+  const marginNeeded = div(mul(toOpenQty, fillPrice), order.leverage)
 
   if(avaBalance < marginNeeded){
     throw new Error("balance not sufficient")

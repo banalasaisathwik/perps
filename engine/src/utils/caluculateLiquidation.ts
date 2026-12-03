@@ -1,9 +1,10 @@
 import type { Postion } from "../store/memory";
+import { add, sub, div } from "./decimal";
 
 export function caluculateLiquidation(position: Postion): number {
-  const marginPerQty = position.margin / position.qty;
+  const marginPerQty = div(position.margin, position.qty);
 
   return position.side === "long"
-    ? position.averagePrice - marginPerQty
-    : position.averagePrice + marginPerQty;
+    ? sub(position.averagePrice, marginPerQty)
+    : add(position.averagePrice, marginPerQty);
 }

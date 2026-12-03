@@ -2,6 +2,7 @@ import { ORDERBOOKS, type OrderRecord } from "../store/memory";
 import { getSortedBids } from "../utils/getSortedVal";
 import { pushToOrderBook } from "../utils/pushToOrderBook";
 import { createFill } from "../utils/createFill";
+import { sub } from "../utils/decimal";
 
 export function matchLimitShort(order: OrderRecord): OrderRecord {
   const orderbook = ORDERBOOKS.get(order.symbol);
@@ -34,11 +35,11 @@ export function matchLimitShort(order: OrderRecord): OrderRecord {
     for (const restingOrder of restingOrders) {
       if (order.filledQty >= order.qty) break;
 
-      const remainingQty = order.qty - order.filledQty;
+      const remainingQty = sub(order.qty, order.filledQty);
       const fillQty = Math.min(remainingQty, restingOrder.remainQty);
 
       createFill(order, restingOrder, fillQty, restingOrder.price);
-      restingOrder.remainQty -= fillQty;
+      restingOrder.remainQty = sub(restingOrder.remainQty, fillQty);
 
       if (restingOrder.remainQty <= 0) consumedIds.push(restingOrder.orderId);
     }

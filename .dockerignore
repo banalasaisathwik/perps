@@ -1,0 +1,11 @@
+.git
+.vercel
+node_modules
+**/node_modules
+**/.env
+**/.env.*
+frontend
+dist
+**/dist
+frontend/layout-verification
+scripts/.predeploy-state.json

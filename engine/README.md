@@ -9,7 +9,9 @@ bun install
 To run:
 
 ```bash
-bun run index.ts
+bun src/index.ts
 ```
 
-This project was created using `bun init` in bun v1.3.13. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+The engine requires `DATABASE_URL` pointing to migrated PostgreSQL and the same
+`REDIS_URL`/`ENGINE_QUEUE` as the backend. See the root README for isolated local
+setup, transaction behavior, limitations and real restart integration tests.

@@ -2,6 +2,7 @@ import { ORDERBOOKS, type OrderRecord } from "../store/memory";
 import { getSortedAsks } from "../utils/getSortedVal";
 import { pushToOrderBook } from "../utils/pushToOrderBook";
 import { createFill } from "../utils/createFill";
+import { sub } from "../utils/decimal";
 
 export function matchLimitLong(order: OrderRecord): OrderRecord {
   const orderbook = ORDERBOOKS.get(order.symbol);
@@ -47,13 +48,13 @@ export function matchLimitLong(order: OrderRecord): OrderRecord {
         break;
       }
 
-      const remainingQty = order.qty - order.filledQty;
+      const remainingQty = sub(order.qty, order.filledQty);
 
       const fillQty = Math.min(remainingQty, restingOrder.remainQty);
 
       createFill(order, restingOrder, fillQty, restingOrder.price);
 
-      restingOrder.remainQty -= fillQty;
+      restingOrder.remainQty = sub(restingOrder.remainQty, fillQty);
 
       if (restingOrder.remainQty === 0) {
         fullyConsumed.push(restingOrder.orderId);
@@ -77,7 +78,7 @@ export function matchLimitLong(order: OrderRecord): OrderRecord {
     return order;
   }
 
-  const remainingQty = order.qty - order.filledQty;
+  const remainingQty = sub(order.qty, order.filledQty);
 
   if (remainingQty > 0) {
     if (order.type === "limit") {

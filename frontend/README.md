@@ -14,7 +14,7 @@ JWT_SECRET=replace-with-a-long-random-secret
 PORT=3000
 ```
 
-The matching engine uses the **same** Redis URL and queue name as the backend. Put `REDIS_URL` in `engine/.env` or export it when launching the engine. If you run the Binance mark-price worker, give it the same Redis URL and queue name; it is optional for a basic two-user matching demo.
+The matching engine uses the **same** PostgreSQL URL, Redis URL and queue name as the backend. Configure `DATABASE_URL` and `REDIS_URL` for both services. The engine requires the migrated database and restores its state before reading the queue. See the root README for isolated local services and restart tests.
 
 ```sh
 cd backend
@@ -61,8 +61,8 @@ You can place market orders only when the opposite side of the book has liquidit
 ### Important limitations
 
 - This is **paper trading**; no real funds and no exchange-grade risk controls.
-- Matching state, balances, positions and orders are **in engine process memory**. All are lost when the engine restarts.
-- The UI's **Your orders** list tracks the 15 most recent order IDs in the local browser for each account, then looks them up through the authenticated V1 API. It is not a complete server-side order-history API.
+- Orders, fills, balances and positions persist atomically in PostgreSQL. Engine Maps are a cache rebuilt on restart; outstanding limit orders retain their remaining quantity and queue order.
+- The UI retrieves history through authenticated `GET /orders`. Clearing browser localStorage no longer loses order history; sign in again to the same account.
 - Quotes are derived from actual resting orders, not a continuous Binance mark price. Without manually entered orders, the order book is empty by design.
 - The original queue is destructive on consume and has no restart replay or idempotency protection. Do not use this design for real-money trading.
 - Automatic liquidation is intentionally **disabled** in this minimal V1 demo. The historical liquidation path references missing modules and was not verified. You can inspect positions and their computed liquidation prices, but no liquidation is executed when a mark-price event arrives.

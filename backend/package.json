@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "bun --watch src/index.ts"
+    "dev": "bun --no-env-file ../scripts/dev-service.ts backend"
   },
   "devDependencies": {
     "@types/bun": "latest",

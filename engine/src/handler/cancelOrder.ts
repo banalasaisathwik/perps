@@ -1,6 +1,5 @@
 import type { OrderRequest } from "..";
 import { ORDERBOOKS, ORDERS } from "../store/memory";
-import { unlockMargin } from "../utils/unlockMargin";
 import { cancelOrderPayload } from "../zodValidations/validations";
 
 export function cancelOrder(message : OrderRequest){
@@ -29,8 +28,8 @@ export function cancelOrder(message : OrderRequest){
         return order
     }
 
-    const remainingMargin = (restingOrder.remainQty * restingOrder.price) / order.leverage
-    unlockMargin(userId,remainingMargin)
+    // V1 only locks margin for executed positions, never for resting orders.
+    // Cancelling an unfilled remainder must not release that position margin.
     order.status = "cancelled"
 
     const newOrdersAtPrice = ordersAtPrice?.filter((o)=>o.orderId !== order.orderId) ?? []

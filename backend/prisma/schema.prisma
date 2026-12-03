@@ -24,14 +24,19 @@ model Order {
   side      Side
   type      OrderType
   symbol    String
-  price     Int?
-  qty       Int
-  leverage  Int
-  filledQty Int
+  price     Decimal? @db.Decimal(38, 18)
+  qty       Decimal @db.Decimal(38, 18)
+  leverage  Decimal @db.Decimal(38, 18)
+  filledQty Decimal @db.Decimal(38, 18)
   status    OrderStatus
   buyfills     Fill[] @relation("buyFills")
   sellfills     Fill[] @relation("sellFills")
   createdAt DateTime    @default(now())
+  sequence BigInt @unique @default(autoincrement())
+  positions Position[]
+
+  @@index([userId, sequence])
+  @@index([status, type])
 }
 
 enum OrderStatus {
@@ -53,15 +58,38 @@ enum Side {
 
 model Fill {
   id          String @id @default(uuid())
-  fillId      String
+  fillId      String @unique
   symbol      String
-  price       Int
-  qty         Int
+  price       Decimal @db.Decimal(38, 18)
+  qty         Decimal @db.Decimal(38, 18)
   buyOrderId  String
   sellOrderId String
-  createdAt   Int
+  createdAt   BigInt
+  sequence    BigInt @unique @default(autoincrement())
 
   buyOrder Order? @relation("buyFills",fields: [buyOrderId], references: [id])
   sellOrder Order? @relation("sellFills",fields: [sellOrderId], references: [id])
 
+}
+
+model Balance {
+  userId    String @id
+  available Decimal @db.Decimal(38, 18)
+  locked    Decimal @db.Decimal(38, 18)
+}
+
+model Position {
+  userId           String
+  symbol           String
+  side             Side
+  orderId          String
+  qty              Decimal @db.Decimal(38, 18)
+  margin           Decimal @db.Decimal(38, 18)
+  leverage         Decimal @db.Decimal(38, 18)
+  liquidationPrice Decimal @db.Decimal(38, 18)
+  pnL              Decimal? @db.Decimal(38, 18)
+  averagePrice     Decimal @db.Decimal(38, 18)
+  order            Order @relation(fields: [orderId], references: [id])
+
+  @@id([userId, symbol, side])
 }

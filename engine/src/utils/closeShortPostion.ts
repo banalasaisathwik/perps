@@ -2,6 +2,7 @@ import { BALANCES, POSITIONS, type OrderRecord } from "../store/memory";
 
 import { unlockMargin } from "./unlockMargin";
 import { getBalance } from "./getBalance";
+import { add, sub, mul, div } from "./decimal";
 
 export function closeShortPosition(
   order: OrderRecord,
@@ -26,17 +27,18 @@ export function closeShortPosition(
 
   const qtyToClose = Math.min(shortPosQty,qty)
 
-  const marginPerQty =  shortPosition.margin / shortPosition.qty
+  const marginPerQty = div(shortPosition.margin, shortPosition.qty)
 
-  const marginToRelease = marginPerQty * qtyToClose
+  const marginToRelease = mul(marginPerQty, qtyToClose)
 
-  const pnl = (shortPosition.averagePrice - fillPrice) * qtyToClose
+  const pnl = mul(sub(shortPosition.averagePrice, fillPrice), qtyToClose)
 
   unlockMargin(order.userId,marginToRelease)
-  getBalance(order.userId).available += pnl
+  const balance = getBalance(order.userId)
+  balance.available = add(balance.available, pnl)
 
-  shortPosition.qty -= qtyToClose
-  shortPosition.margin -= marginToRelease
+  shortPosition.qty = sub(shortPosition.qty, qtyToClose)
+  shortPosition.margin = sub(shortPosition.margin, marginToRelease)
 
   if(shortPosition.qty === 0){
     positions.splice(positions.indexOf(shortPosition),1)

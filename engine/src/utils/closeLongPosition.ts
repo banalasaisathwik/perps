@@ -5,6 +5,7 @@ import {
 
 import { unlockMargin } from "./unlockMargin";
 import { getBalance } from "./getBalance";
+import { add, sub, mul, div } from "./decimal";
 
 export function closeLongPosition(
   order: OrderRecord,
@@ -37,33 +38,25 @@ export function closeLongPosition(
     );
 
   const ratio =
-    qtyToClose /
-    longPosition.qty;
+    div(qtyToClose, longPosition.qty);
 
   const marginToUnlock =
-    longPosition.margin *
-    ratio;
+    mul(longPosition.margin, ratio);
 
   const pnl =
-    (
-      fillPrice -
-      longPosition.averagePrice
-    ) *
-    qtyToClose;
+    mul(sub(fillPrice, longPosition.averagePrice), qtyToClose);
 
   unlockMargin(
     order.userId,
     marginToUnlock
   );
 
-  getBalance(
-    order.userId
-  ).available += pnl;
+  const balance = getBalance(order.userId);
+  balance.available = add(balance.available, pnl);
 
-  longPosition.qty -= qtyToClose;
+  longPosition.qty = sub(longPosition.qty, qtyToClose);
 
-  longPosition.margin -=
-    marginToUnlock;
+  longPosition.margin = sub(longPosition.margin, marginToUnlock);
 
   if (
     longPosition.qty === 0
