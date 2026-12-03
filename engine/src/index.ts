@@ -45,8 +45,9 @@ const responseClient = createClient({ url: process.env.REDIS_URL }).on("error", 
 const engine = await PersistentEngine.open(process.env.DATABASE_URL ?? "");
 await Promise.all([brokerClient.connect(), responseClient.connect()]);
 
-const engineStream = process.env.REDIS_STREAM_ENGINE_COMMANDS ?? "perps:engine:commands";
-const markPriceStream = process.env.REDIS_STREAM_MARK_PRICE ?? "perps:market:mark-price";
+// Use a separate stream namespace while old in-memory Render instances drain.
+const engineStream = process.env.REDIS_STREAM_ENGINE_COMMANDS ?? "perps:v1:engine:commands";
+const markPriceStream = process.env.REDIS_STREAM_MARK_PRICE ?? "perps:v1:market:mark-price";
 const lastIds = new Map<string, string>([[engineStream, "$"], [markPriceStream, "$"]]);
 
 async function sendResponse(responseQueue: string, response: EngineResponse): Promise<void> {

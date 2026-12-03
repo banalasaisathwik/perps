@@ -5,8 +5,10 @@ import { resolveEngineResponse, waitForEngineResponse } from "../store/pendingRe
 const publisher = createClient({ url: process.env.REDIS_URL }).on("error", () => console.log("publisher redis error"))
 const subscriber = createClient({ url: process.env.REDIS_URL }).on("error", () => console.log("subscriber redis error"))
 
-const engineStream = process.env.REDIS_STREAM_ENGINE_COMMANDS ?? "perps:engine:commands"
-const responseStream = process.env.REDIS_STREAM_ENGINE_RESPONSES ?? "perps:engine:responses"
+// Isolate the durable V1 engine from the previous in-memory service during a
+// rolling Render deploy; both still use the existing Redis Streams protocol.
+const engineStream = process.env.REDIS_STREAM_ENGINE_COMMANDS ?? "perps:v1:engine:commands"
+const responseStream = process.env.REDIS_STREAM_ENGINE_RESPONSES ?? "perps:v1:engine:responses"
 
 export async function connectRedis() {
   await Promise.all([publisher.connect(), subscriber.connect()])
